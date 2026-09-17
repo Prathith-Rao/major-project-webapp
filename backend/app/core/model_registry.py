@@ -1,5 +1,5 @@
 """Read and validate the frozen artifacts once per application lifespan."""
-
+import json
 from app.services.email_detector import (
     EmailDetector,
 )

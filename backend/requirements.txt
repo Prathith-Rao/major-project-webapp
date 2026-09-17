@@ -6,6 +6,7 @@ joblib==1.6.0
 lightgbm==4.6.0
 tldextract==5.3.2
 
-fastapi[standard]
+fastapi[standard]==0.136.3
 pydantic-settings
 python-multipart
+pytest
