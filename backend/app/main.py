@@ -10,6 +10,7 @@ from .api.routes.health import router as health_router
 from .api.routes.email import router as email_router
 from .api.routes.url import router as url_router
 from .api.routes.network import router as network_router
+from app.api.routes.interpretation import router as interpretation_router
 
 from .core.config import settings
 from .core.model_registry import ModelRegistry
@@ -76,4 +77,10 @@ app.include_router(
     network_router,
     prefix="/api/v1",
     tags=["Network Analysis"],
+)
+
+app.include_router(
+    interpretation_router,
+    prefix="/api/v1/interpret",
+    tags=["AI Interpretation"],
 )

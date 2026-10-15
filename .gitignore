@@ -30,6 +30,7 @@ backend/model_artifacts/*.joblib
 .env.*
 backend/.env
 frontend/.env
+backend/model_artifacts/distilbert_cwe/
 
 # ============================================================
 # Frontend
