@@ -1,0 +1,130 @@
+NETWORK CLASSIFIER — LLM ANALYSIS CONTEXT
+
+MODEL INFORMATION
+Classifier: LightGBM binary classifier
+Input: 77 numerical CICIDS-style flow features
+Decision threshold: 0.5251609616964146
+Classes: 0 = Benign, 1 = Attack
+
+Examples of features:
+- Flow Duration
+- Total Fwd Packets
+- Total Backward Packets
+- Packet Length Mean
+- Packet Length Std
+- Flow IAT Mean
+- Flow IAT Std
+- ACK Flag Count
+- PSH Flag Count
+- Init_Win_bytes_forward
+- Init_Win_bytes_backward
+- Active Mean
+- Idle Mean
+
+Identifier-style fields removed during model development:
+- Flow ID
+- Source IP
+- Destination IP
+- Timestamp
+- Source Port
+- Destination Port
+
+TRAINING / CLEANING CONTEXT
+Candidate valid rows: 2,827,876
+Rows removed due to conflicting duplicate feature vectors: 82,704
+Exact duplicates removed: 546,786
+Final cleaned dataset: 2,198,386
+
+MODEL CONFIGURATION
+- estimators: 450
+- learning rate: 0.05
+- num_leaves: 63
+- min_child_samples: 50
+- subsample: 0.85
+- column sample: 0.90
+- L2 regularization: 1
+
+EXPLAINABILITY FORMAT
+Network explanations use LightGBM native additive contributions.
+
+Conceptually:
+raw_score = bias + sum(feature_contributions)
+attack_probability = sigmoid(raw_score)
+
+Interpretation:
+Positive contribution -> pushes toward ATTACK
+Negative contribution -> pushes toward BENIGN
+Larger absolute value -> stronger local influence
+
+Important:
+Contribution values are in model-score space, not direct percentage changes in probability.
+
+EXAMPLE STRUCTURED INPUT
+prediction:
+  label: ATTACK
+  attack_probability: 0.8734
+  decision_threshold: 0.5251609616964146
+
+top_attack_features:
+  - feature: "Avg Bwd Segment Size"
+    contribution: +1.42
+  - feature: "Fwd Packet Length Max"
+    contribution: +0.87
+  - feature: "Flow IAT Std"
+    contribution: +0.51
+
+top_benign_features:
+  - feature: "Init_Win_bytes_forward"
+    contribution: -0.43
+  - feature: "Min Packet Length"
+    contribution: -0.29
+
+model_reconstruction:
+  bias: -0.34
+  contribution_sum: 2.25
+  raw_score: 1.91
+  reconstructed_probability: 0.8710
+
+LLM ANALYSIS INSTRUCTIONS
+1. State whether the flow was classified as BENIGN or ATTACK.
+2. Mention attack probability and threshold.
+3. Explain the strongest attack-driving features.
+4. Explain the strongest benign-driving features.
+5. Explain that the final decision comes from combined evidence.
+6. Do not treat one numerical feature as proof of an attack.
+7. Do not claim causality from feature contribution.
+8. Mention unseen-family limitations if appropriate.
+9. Do not invent packet-level details not present in the flow features.
+
+GENERALIZATION CONTEXT
+Benchmark Network F1: ~0.998
+Leave-One-Attack-Family-Out macro F1: ~0.513
+
+Meaning:
+The model is highly effective on known attack-family distributions but is much weaker when an entire attack family is absent from training.
+
+EXPLAINABILITY FAITHFULNESS CONTEXT
+Top-10 explanation features removed: ~48.05% prediction flips
+10 random features removed: ~9.87% prediction flips
+
+Interpretation:
+Explanation-selected features influence the model considerably more than randomly selected features.
+
+Important limitation:
+This validates feature-space faithfulness, not real-world causality.
+
+CSV BATCH ANALYSIS CONTEXT
+For batch uploads, each CSV row represents one network flow summary.
+A possible LLM analysis request for a selected row could include:
+- row index
+- classifier label
+- attack probability
+- threshold
+- top attack-driving features
+- top benign-driving features
+- optionally the original 77 feature values
+
+EXAMPLE LLM OUTPUT STYLE
+"The LightGBM classifier marked this network flow as an attack because its attack probability exceeded the configured decision threshold. The largest positive contributions came from backward-segment size and packet-timing characteristics, while TCP-window and packet-length features provided some evidence toward benign behaviour. The final classification reflects the combined contribution of several flow-level characteristics."
+
+END OF PRESENTATION-ONLY NETWORK CONTEXT

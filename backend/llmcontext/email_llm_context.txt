@@ -1,0 +1,77 @@
+EMAIL CLASSIFIER — LLM ANALYSIS CONTEXT
+
+MODEL INFORMATION
+Classifier: Logistic Regression
+Input: Email subject + body
+Features:
+- Body word TF-IDF: 50,000
+- Body character TF-IDF: 80,000
+- Subject word TF-IDF: 15,000
+Total feature space: ~145,000 sparse features
+
+Class labels:
+0 = Legitimate
+1 = Phishing
+
+Decision threshold:
+0.5332602428201554
+
+Prediction rule:
+If phishing_probability >= threshold -> PHISHING
+Else -> LEGITIMATE
+
+PREPROCESSING SUMMARY
+The input is converted into TF-IDF vectors. Word TF-IDF captures lexical patterns. Character TF-IDF captures spelling variation, obfuscation and unusual character patterns. Subject and body are handled as separate feature groups.
+
+EXPLAINABILITY FORMAT
+For each active feature:
+contribution_j = TFIDF_value_j * coefficient_j
+
+Interpretation:
+Positive contribution -> pushes toward PHISHING
+Negative contribution -> pushes toward LEGITIMATE
+Larger absolute value -> stronger local influence
+
+This is an exact linear attribution, not an approximate SHAP explanation.
+
+EXAMPLE STRUCTURED INPUT
+prediction:
+  label: PHISHING
+  phishing_probability: 0.9412
+  decision_threshold: 0.5332602428201554
+
+top_phishing_features:
+  - feature: "verify"
+    contribution: +0.82
+  - feature: "account"
+    contribution: +0.61
+  - feature: "urgent"
+    contribution: +0.44
+
+top_legitimate_features:
+  - feature: "meeting"
+    contribution: -0.31
+  - feature: "thanks"
+    contribution: -0.20
+
+LLM ANALYSIS INSTRUCTIONS
+1. State the classifier result.
+2. Mention probability and threshold.
+3. Explain the strongest positive and negative features.
+4. Explain that the final decision is based on combined evidence.
+5. Avoid claiming that one word proves phishing.
+6. Avoid presenting confidence as certainty.
+7. Mention possible corpus/distribution shift if relevant.
+8. Use cautious wording such as "the model identified..." or "the strongest evidence was...".
+
+RESEARCH LIMITATION CONTEXT
+Benchmark Email F1: ~0.993
+Leave-One-Corpus-Out macro F1: ~0.863
+
+Meaning:
+The model is extremely strong on familiar pooled distributions but can degrade when the email source changes.
+
+EXAMPLE LLM OUTPUT STYLE
+"The Email classifier marked this message as phishing because its score exceeded the configured threshold. Terms related to verification, account access and urgency contributed positively toward the phishing decision, while a smaller amount of legitimate-language evidence pushed in the opposite direction. The final result reflects the combined contribution of many TF-IDF features rather than any single word."
+
+END OF PRESENTATION-ONLY EMAIL CONTEXT

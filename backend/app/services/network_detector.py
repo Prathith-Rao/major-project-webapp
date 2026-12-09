@@ -450,18 +450,8 @@ class NetworkDetector:
                     "attack."
                 ),
         }
-    def analyze_batch(
-        self,
-        frame: pd.DataFrame,
-    ) -> list[dict[str, Any]]:
-        """
-        Batch Network inference without per-row XAI.
-
-        The DataFrame must already contain all 77 frozen
-        features. Columns are explicitly reordered to the
-        trained model's frozen feature order.
-        """
-
+    def prepare_batch_frame(self, frame: pd.DataFrame) -> pd.DataFrame:
+        """Validate and order the CSV values supplied to LightGBM."""
         if frame.empty:
             raise ValueError(
                 "Network CSV contains no rows."
@@ -558,6 +548,22 @@ class NetworkDetector:
                 f"feature {feature_name!r}."
             )
 
+
+        return model_frame
+
+    def analyze_batch(
+        self,
+        frame: pd.DataFrame,
+    ) -> list[dict[str, Any]]:
+        """
+        Batch Network inference without per-row XAI.
+
+        The DataFrame must already contain all 77 frozen
+        features. Columns are explicitly reordered to the
+        trained model's frozen feature order.
+        """
+
+        model_frame = self.prepare_batch_frame(frame)
 
         # ========================================================
         # Vectorized LightGBM inference

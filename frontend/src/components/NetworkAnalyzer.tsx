@@ -23,12 +23,14 @@ import {
 import {
   analyzeNetwork,
   analyzeNetworkCSV,
+  getNetworkCSVRow,
   getNetworkDemoSamples,
 } from "../api/client";
 
 import type {
   NetworkAnalysisResponse,
   NetworkBatchResponse,
+  NetworkExplanation,
   NetworkDemoSamplesResponse,
 } from "../types/api";
 
@@ -39,6 +41,221 @@ function percent(
 ): string {
   return `${(value * 100).toFixed(3)}%`;
 }
+function NetworkContributions({ explanation }: { explanation: NetworkExplanation }) {
+  return (
+    <div className="mt-8">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium text-zinc-300">
+          Strongest local contributions
+        </h3>
+        <span className="text-xs text-zinc-600">
+          Top {explanation.top_features.length}
+        </span>
+      </div>
+      <div className="mt-3 space-y-2">
+        {explanation
+          .top_features
+          .map(
+            (
+              feature,
+              index,
+            ) => (
+              <motion.div
+                key={`${feature.feature}-${index}`}
+                initial={{
+                  opacity: 0,
+                  x: -4,
+                }}
+                animate={{
+                  opacity: 1,
+                  x: 0,
+                }}
+                transition={{
+                  delay:
+                    index *
+                    0.025,
+                }}
+                className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-black/10 px-3 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-zinc-300">
+                    {
+                      feature.feature
+                    }
+                  </p>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-700">
+                    value{" "}
+                    {feature.value.toPrecision(
+                      4,
+                    )}
+                  </p>
+                </div>
+                <div
+                  className={`shrink-0 font-mono text-xs ${
+                    feature.direction ===
+                    "attack"
+                      ? "text-red-300"
+                      : "text-emerald-300"
+                  }`}
+                >
+                  {feature.contribution >
+                  0
+                    ? "+"
+                    : ""}
+                  {feature.contribution.toFixed(
+                    3,
+                  )}
+                </div>
+              </motion.div>
+            ),
+          )}
+      </div>
+    </div>
+  );
+}
+
+type FlowDetails = { rowNumber: number } & (
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; result: NetworkAnalysisResponse }
+);
+
+function NetworkBatchFlows({
+  file,
+  rows,
+}: {
+  file: File;
+  rows: NetworkBatchResponse["results"];
+}) {
+  const [details, setDetails] = useState<FlowDetails | null>(null);
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function analyzeRow(rowNumber: number) {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
+    setDetails({ rowNumber, status: "loading" });
+
+    try {
+      const payload = await getNetworkCSVRow(file, rowNumber, signal);
+      const result = await analyzeNetwork(payload, signal);
+      if (!signal.aborted) {
+        setDetails({ rowNumber, status: "ready", result });
+      }
+    } catch (caughtError) {
+      if (!signal.aborted) {
+        setDetails({
+          rowNumber,
+          status: "error",
+          message:
+            caughtError instanceof Error
+              ? caughtError.message
+              : "Could not analyze this flow.",
+        });
+      }
+    }
+  }
+
+  return (
+    <div className="mt-7">
+      <h3 className="text-sm font-medium text-zinc-300">Flow results</h3>
+      <div className="mt-3 max-h-[320px] overflow-y-auto rounded-xl border border-white/[0.06]">
+        {rows.map((row) => {
+          const active = details?.rowNumber === row.row_number;
+          const busy = active && details.status === "loading";
+
+          return (
+            <div
+              key={row.row_number}
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.05] px-4 py-3 last:border-b-0"
+            >
+              <div>
+                <p className="text-sm text-zinc-300">Flow {row.row_number}</p>
+                <p className={`mt-0.5 text-xs ${row.malicious ? "text-red-300" : "text-emerald-300"}`}>
+                  {row.prediction}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <p className="font-mono text-xs text-zinc-400">
+                  {percent(row.attack_probability)}
+                </p>
+                <button
+                  type="button"
+                  aria-label={`Analyze with AI for flow ${row.row_number}`}
+                  aria-pressed={active}
+                  disabled={busy}
+                  onClick={() => void analyzeRow(row.row_number)}
+                  className="rounded-lg border border-teal-400/25 px-2.5 py-1.5 text-xs font-medium text-teal-300 transition hover:bg-teal-400/10 aria-pressed:bg-teal-400/10 disabled:opacity-60"
+                >
+                  {busy ? "Analyzing…" : "Analyze with AI"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {details && (
+        <section
+          aria-label={`Analysis for flow ${details.rowNumber}`}
+          className="mt-5 rounded-xl border border-teal-400/20 bg-black/10 p-4"
+        >
+          <h3 className="text-sm font-semibold text-zinc-200">
+            Flow {details.rowNumber} analysis
+          </h3>
+          {details.status === "loading" && (
+            <p role="status" className="mt-2 text-sm text-zinc-400">
+              Analyzing flow {details.rowNumber}…
+            </p>
+          )}
+          {details.status === "error" && (
+            <p role="alert" className="mt-2 text-sm text-red-300">{details.message}</p>
+          )}
+          {details.status === "ready" && <NetworkFlowEvidence result={details.result} />}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function NetworkFlowEvidence({ result }: { result: NetworkAnalysisResponse }) {
+  const topFeatures = result.explanation.top_features;
+  const attackDrivers = topFeatures
+    .filter((feature) => feature.contribution > 0)
+    .slice(0, 2)
+    .map((feature) => feature.feature)
+    .join(" and ");
+  const benignDrivers = topFeatures
+    .filter((feature) => feature.contribution < 0)
+    .slice(0, 2)
+    .map((feature) => feature.feature)
+    .join(" and ");
+
+  return (
+    <>
+      <p className="mt-2 text-xs text-zinc-400">
+        Generated from the LightGBM prediction and its native feature contributions.
+      </p>
+      <p className="mt-3 text-sm leading-6 text-zinc-300">
+        LightGBM classified this flow as <strong>{result.prediction}</strong>.
+        {" "}Its attack probability of {percent(result.attack_probability)}
+        {" "}{result.malicious ? "met or exceeded" : "was below"} the
+        {" "}{percent(result.threshold)} decision threshold.
+        {attackDrivers && ` ${attackDrivers} contributed most toward attack.`}
+        {benignDrivers && ` ${benignDrivers} contributed most toward benign.`}
+        {!attackDrivers && !benignDrivers && " The reported features had no effect on the attack score."}
+      </p>
+      <p className="mt-3 text-xs text-zinc-400">
+        Positive values push the raw score toward attack. Negative values push it toward benign.
+      </p>
+      <NetworkContributions explanation={result.explanation} />
+    </>
+  );
+}
+
 export default function NetworkAnalyzer() {
   const [samples, setSamples] =
     useState<NetworkDemoSamplesResponse | null>(
@@ -48,10 +265,11 @@ export default function NetworkAnalyzer() {
     useState<NetworkAnalysisResponse | null>(
       null,
     );
-  const [batchResult, setBatchResult] =
-    useState<NetworkBatchResponse | null>(
-      null,
-    );
+  const [batchUpload, setBatchUpload] = useState<{
+    file: File;
+    result: NetworkBatchResponse;
+  } | null>(null);
+  const batchResult = batchUpload?.result;
   const [loading, setLoading] =
     useState(false);
   const [sampleLoading, setSampleLoading] =
@@ -100,7 +318,7 @@ export default function NetworkAnalyzer() {
         : samples.known_attack;
     setLoading(true);
     setError(null);
-    setBatchResult(null);
+    setBatchUpload(null);
     setSelectedSample(type);
     try {
       const response =
@@ -130,14 +348,15 @@ export default function NetworkAnalyzer() {
     setError(null);
     setResult(null);
     setSelectedSample(null);
+    setBatchUpload(null);
     try {
       const response =
         await analyzeNetworkCSV(
           selectedFile,
         );
-      setBatchResult(response);
+      setBatchUpload({ file: selectedFile, result: response });
     } catch (caughtError) {
-      setBatchResult(null);
+      setBatchUpload(null);
       setError(
         caughtError instanceof Error
           ? caughtError.message
@@ -150,7 +369,7 @@ export default function NetworkAnalyzer() {
   function handleFile(
     file: File | undefined,
   ) {
-    if (!file) {
+    if (!file || loading) {
       return;
     }
     if (
@@ -166,7 +385,7 @@ export default function NetworkAnalyzer() {
     setSelectedFile(file);
     setError(null);
     setResult(null);
-    setBatchResult(null);
+    setBatchUpload(null);
     setSelectedSample(null);
   }
   return (
@@ -217,7 +436,7 @@ export default function NetworkAnalyzer() {
                   className="text-emerald-400"
                 />
                 <span className="text-sm font-medium text-zinc-200">
-                  Known benign
+                  Unknown benign
                 </span>
               </div>
               <p className="mt-2 text-xs leading-5 text-zinc-600">
@@ -247,7 +466,7 @@ export default function NetworkAnalyzer() {
                   className="text-red-400"
                 />
                 <span className="text-sm font-medium text-zinc-200">
-                  Known attack
+                  Unknown attack
                 </span>
               </div>
               <p className="mt-2 text-xs leading-5 text-zinc-600">
@@ -277,6 +496,7 @@ export default function NetworkAnalyzer() {
             ref={fileInputRef}
             type="file"
             accept=".csv,text/csv"
+            disabled={loading}
             className="hidden"
             onChange={(event) =>
               handleFile(
@@ -520,74 +740,7 @@ export default function NetworkAnalyzer() {
                 />
               </div>
             </div>
-            <div className="mt-8">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-zinc-300">
-                  Strongest local contributions
-                </h3>
-                <span className="text-xs text-zinc-600">
-                  Top 10
-                </span>
-              </div>
-              <div className="mt-3 space-y-2">
-                {result.explanation
-                  .top_features
-                  .map(
-                    (
-                      feature,
-                      index,
-                    ) => (
-                      <motion.div
-                        key={`${feature.feature}-${index}`}
-                        initial={{
-                          opacity: 0,
-                          x: -4,
-                        }}
-                        animate={{
-                          opacity: 1,
-                          x: 0,
-                        }}
-                        transition={{
-                          delay:
-                            index *
-                            0.025,
-                        }}
-                        className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-black/10 px-3 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm text-zinc-300">
-                            {
-                              feature.feature
-                            }
-                          </p>
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-700">
-                            value{" "}
-                            {feature.value.toPrecision(
-                              4,
-                            )}
-                          </p>
-                        </div>
-                        <div
-                          className={`shrink-0 font-mono text-xs ${
-                            feature.direction ===
-                            "attack"
-                              ? "text-red-300"
-                              : "text-emerald-300"
-                          }`}
-                        >
-                          {feature.contribution >
-                          0
-                            ? "+"
-                            : ""}
-                          {feature.contribution.toFixed(
-                            3,
-                          )}
-                        </div>
-                      </motion.div>
-                    ),
-                  )}
-              </div>
-            </div>
+            <NetworkContributions explanation={result.explanation} />
             <div className="mt-6 border-t border-white/[0.06] pt-4">
               <p className="text-xs text-zinc-600">
                 Model{" "}
@@ -599,8 +752,7 @@ export default function NetworkAnalyzer() {
                 {result.warning}
               </p>
             </div>
-            {/* Opt-in explanation for the exact analyzed single-flow fixture.
-                CSV mode has no per-row XAI and is excluded. */}
+            {/* Opt-in interpretation for the analyzed benchmark sample. */}
             {selectedSample && samples && (
               <AIInterpretationPanel
                 key={`network-${selectedSample}`}
@@ -616,8 +768,7 @@ export default function NetworkAnalyzer() {
           </motion.div>
         )}
         {/* CSV RESULT */}
-        {batchResult &&
-        !loading && (
+        {batchUpload && batchResult && !loading && (
           <motion.div
             initial={{
               opacity: 0,
@@ -662,46 +813,7 @@ export default function NetworkAnalyzer() {
                 </p>
               </div>
             </div>
-            <div className="mt-7">
-              <h3 className="text-sm font-medium text-zinc-300">
-                Flow results
-              </h3>
-              <div className="mt-3 max-h-[320px] overflow-y-auto rounded-xl border border-white/[0.06]">
-                {batchResult.results.map(
-                  (row) => (
-                    <div
-                      key={
-                        row.row_number
-                      }
-                      className="flex items-center justify-between border-b border-white/[0.05] px-4 py-3 last:border-b-0"
-                    >
-                      <div>
-                        <p className="text-sm text-zinc-300">
-                          Flow{" "}
-                          {row.row_number}
-                        </p>
-                        <p
-                          className={`mt-0.5 text-xs ${
-                            row.malicious
-                              ? "text-red-300"
-                              : "text-emerald-300"
-                          }`}
-                        >
-                          {
-                            row.prediction
-                          }
-                        </p>
-                      </div>
-                      <p className="font-mono text-xs text-zinc-400">
-                        {percent(
-                          row.attack_probability,
-                        )}
-                      </p>
-                    </div>
-                  ),
-                )}
-              </div>
-            </div>
+            <NetworkBatchFlows file={batchUpload.file} rows={batchResult.results} />
             {batchResult
               .ignored_columns
               .length > 0 && (

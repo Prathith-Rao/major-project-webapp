@@ -10,6 +10,7 @@ from fastapi import (
     APIRouter,
     File,
     HTTPException,
+    Query,
     Request,
     UploadFile,
 )
@@ -20,6 +21,7 @@ from app.schemas.network import (
     NetworkBatchResponse,
     NetworkDemoSamplesResponse,
 )
+from app.services.network_detector import NetworkDetector
 
 
 router = APIRouter()
@@ -62,7 +64,7 @@ DEMO_SAMPLES_PATH = (
 
 def _get_detector(
     request: Request,
-):
+) -> NetworkDetector:
 
     registry = getattr(
         request.app.state,
@@ -266,37 +268,7 @@ def analyze_network(
 # CSV batch analysis
 # ============================================================
 
-@router.post(
-    "/analyze/network/csv",
-    response_model=
-        NetworkBatchResponse,
-    summary="Analyze a Network CSV",
-    description=(
-        "Uploads a CSV containing the 77 frozen "
-        "CICIDS-style numerical features and performs "
-        "vectorized LightGBM inference. Additional "
-        "metadata columns are ignored."
-    ),
-)
-async def analyze_network_csv(
-    request: Request,
-
-    file: UploadFile = File(
-        ...,
-        description=(
-            "CSV containing all 77 frozen "
-            "Network feature columns."
-        ),
-    ),
-) -> NetworkBatchResponse:
-
-    detector = (
-        _get_detector(
-            request
-        )
-    )
-
-
+async def _read_network_csv(file: UploadFile) -> pd.DataFrame:
     filename = (
         file.filename
         or ""
@@ -412,10 +384,14 @@ async def analyze_network_csv(
         )
 
 
+    return frame
+
+
+def _check_network_columns(frame: pd.DataFrame, feature_names: list[str]) -> None:
     missing = [
         feature
         for feature
-        in detector.feature_names
+        in feature_names
         if feature not in frame.columns
     ]
 
@@ -442,6 +418,38 @@ async def analyze_network_csv(
             ),
         )
 
+
+@router.post(
+    "/analyze/network/csv",
+    response_model=
+        NetworkBatchResponse,
+    summary="Analyze a Network CSV",
+    description=(
+        "Uploads a CSV containing the 77 frozen "
+        "CICIDS-style numerical features and performs "
+        "vectorized LightGBM inference. Additional "
+        "metadata columns are ignored."
+    ),
+)
+async def analyze_network_csv(
+    request: Request,
+
+    file: UploadFile = File(
+        ...,
+        description=(
+            "CSV containing all 77 frozen "
+            "Network feature columns."
+        ),
+    ),
+) -> NetworkBatchResponse:
+
+    detector = (
+        _get_detector(
+            request
+        )
+    )
+    frame = await _read_network_csv(file)
+    _check_network_columns(frame, detector.feature_names)
 
     ignored_columns = [
         str(column)
@@ -529,4 +537,32 @@ async def analyze_network_csv(
 
         results=
             results,
+    )
+
+
+@router.post(
+    "/network/csv/row",
+    response_model=NetworkAnalysisRequest,
+    summary="Get the model features for one Network CSV row",
+)
+async def get_network_csv_row(
+    request: Request,
+    row_number: int = Query(ge=1, le=MAX_CSV_ROWS),
+    file: UploadFile = File(...),
+) -> NetworkAnalysisRequest:
+    detector = _get_detector(request)
+    frame = await _read_network_csv(file)
+    _check_network_columns(frame, detector.feature_names)
+
+    if row_number > len(frame):
+        raise HTTPException(status_code=404, detail="CSV flow row was not found.")
+
+    try:
+        model_frame = detector.prepare_batch_frame(frame)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    row = model_frame.iloc[row_number - 1]
+    return NetworkAnalysisRequest(
+        features={name: float(value) for name, value in row.items()},
     )

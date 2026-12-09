@@ -75,11 +75,13 @@ export async function analyzeURL(
 }
 export async function analyzeNetwork(
   payload: NetworkAnalysisRequest,
+  signal?: AbortSignal,
 ): Promise<NetworkAnalysisResponse> {
   return request<NetworkAnalysisResponse>(
     "/api/v1/analyze/network",
     {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
       },
@@ -112,5 +114,19 @@ export async function analyzeNetworkCSV(
       method: "POST",
       body: formData,
     },
+  );
+}
+
+export async function getNetworkCSVRow(
+  file: File,
+  rowNumber: number,
+  signal?: AbortSignal,
+): Promise<NetworkAnalysisRequest> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return request<NetworkAnalysisRequest>(
+    `/api/v1/network/csv/row?row_number=${rowNumber}`,
+    { method: "POST", body: formData, signal },
   );
 }

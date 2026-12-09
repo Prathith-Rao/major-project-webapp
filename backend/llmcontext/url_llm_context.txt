@@ -1,0 +1,80 @@
+URL CLASSIFIER — LLM ANALYSIS CONTEXT
+
+MODEL INFORMATION
+Classifier: Random Forest
+Trees: 300
+Maximum depth: 24
+Minimum samples per leaf: 2
+max_features: sqrt
+Input: Raw URL string
+Feature representation: 49 engineered lexical and structural features
+Decision threshold: 0.29036869035727214
+Classes: 0 = Benign, 1 = Malicious
+
+FEATURE EXTRACTION SUMMARY
+Examples include URL length, hostname length, path length, query length, fragment length, subdomain count, hostname label count, hostname dot count, hostname digit ratio, hostname letter ratio, entropy features, IP-hostname indicator, punycode indicator, special-character counts, encoded-character counts, userinfo presence, non-standard port presence, suspicious-token count, longest digit run, longest alphabetic run and longest repeated-character run.
+
+Scheme-presence artifacts are intentionally excluded from the final extractor.
+
+EXPLAINABILITY FORMAT
+Research explainability method: TreeSHAP
+
+Interpretation:
+Positive SHAP value -> pushes toward MALICIOUS
+Negative SHAP value -> pushes toward BENIGN
+Larger absolute value -> stronger local influence
+
+DOMAIN REPUTATION CONTEXT
+Deployment can include an independent Tranco reputation lookup.
+Possible tiers: very_high_reputation, high_reputation, unlisted
+
+Important:
+Reputation is contextual evidence only. A popular domain can still be compromised. The raw Random Forest probability should remain unchanged.
+
+EXAMPLE STRUCTURED INPUT
+raw_url:
+  "http://example-login-security.xyz/account/reset"
+
+prediction:
+  raw_ml_label: MALICIOUS
+  malicious_probability: 0.8421
+  decision_threshold: 0.29036869035727214
+
+reputation:
+  registrable_domain: "example-login-security.xyz"
+  tranco_tier: "unlisted"
+  disagreement_with_ml: false
+
+top_malicious_features:
+  - feature: "path_length"
+    shap_value: +0.12
+  - feature: "suspicious_token_count"
+    shap_value: +0.09
+  - feature: "subdomain_count"
+    shap_value: +0.07
+
+top_benign_features:
+  - feature: "hostname_letter_ratio"
+    shap_value: -0.03
+
+LLM ANALYSIS INSTRUCTIONS
+1. State the raw Random Forest result.
+2. Mention probability and threshold.
+3. Explain the strongest SHAP features.
+4. Keep reputation evidence separate from ML evidence.
+5. Mention disagreement if ML and reputation differ.
+6. Do not claim that Tranco reputation proves safety.
+7. Do not describe SHAP as causality.
+8. Mention possible distribution shift when relevant.
+
+RESEARCH LIMITATION CONTEXT
+Internal unseen-domain F1: ~0.804
+Strict external testing showed severe degradation and high false positives.
+
+Meaning:
+Lexical URL features can be sensitive to cross-dataset distribution shift.
+
+EXAMPLE LLM OUTPUT STYLE
+"The Random Forest classified the URL as malicious because its score was above the configured threshold. Structural characteristics such as path length, suspicious-token usage and subdomain structure contributed most strongly toward the malicious prediction. The reputation context does not override the raw model result and should be treated only as additional evidence."
+
+END OF PRESENTATION-ONLY URL CONTEXT
